@@ -39,6 +39,24 @@ export async function GET() {
     out.hint = HINTS[e?.code] || "Check DATABASE_URL and the Vercel runtime logs.";
   }
 
+  // Run the same queries the home page uses and report which one fails
+  const checks = {};
+  const tz = process.env.SITE_TIMEZONE || "UTC";
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); checks.timezone = `${tz} (valid)`; }
+  catch { checks.timezone = `"${tz}" is NOT a valid time zone. Use a name like America/Los_Angeles, Asia/Tokyo or UTC.`; }
+  try {
+    const d = await import("@/lib/data");
+    const run = async (name, fn) => {
+      try { const rows = await fn(); checks[name] = `ok (${rows.length} rows)`; return rows; }
+      catch (e) { checks[name] = "FAILED: " + (e?.message || e); return []; }
+    };
+    await run("leagues", () => d.getLeagues());
+    await run("fixtures", () => d.getFixtures(null, { upcoming: true }));
+    await run("news", () => d.getNews(3));
+    await run("broadcasts", () => d.getBroadcasts());
+  } catch (e) { checks.imports = "FAILED: " + (e?.message || e); }
+  out.homePageChecks = checks;
+
   // Crest storage check
   const base = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ""), key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   out.crestStorage = { SUPABASE_URL: Boolean(base), SUPABASE_SERVICE_ROLE_KEY: Boolean(key) };

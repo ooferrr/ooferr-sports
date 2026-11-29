@@ -1,9 +1,10 @@
-const TZ = process.env.SITE_TIMEZONE || "UTC";
+const wanted = process.env.SITE_TIMEZONE || "UTC";
+// If SITE_TIMEZONE is not a real time zone name, fall back to UTC instead of crashing the site.
+const TZ = (() => { try { new Intl.DateTimeFormat("en-GB", { timeZone: wanted }); return wanted; } catch { return "UTC"; } })();
 
-export const fmtDay = (d) =>
-  d ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }).format(new Date(d)) : "TBC";
-export const fmtTime = (d) =>
-  d ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", timeZoneName: "short" }).format(new Date(d)) : "";
+const valid = (d) => { if (!d) return null; const x = new Date(d); return Number.isNaN(x.getTime()) ? null : x; };
+export const fmtDay = (d) => { const x = valid(d); return x ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" }).format(x) : "TBC"; };
+export const fmtTime = (d) => { const x = valid(d); return x ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", timeZoneName: "short" }).format(x) : ""; };
 
 // Turns "2026-11-28T14:00" typed in the site time zone into a real UTC date.
 export function zonedToUtc(local, tz = TZ) {

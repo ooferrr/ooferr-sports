@@ -26,10 +26,15 @@ export async function GET() {
     const t = await sql`select count(*)::int as n from information_schema.tables
       where table_schema = 'public' and table_name in ('users','leagues','teams','standings','fixtures','broadcasts','posts','site_settings','audit_log')`;
     const v = await sql`select count(*)::int as n from information_schema.views where table_schema = 'public' and table_name = 'league_table'`;
+<<<<<<< HEAD
     const r = await sql`select count(*)::int as n from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'user_role' and e.enumlabel in ('news','broadcaster','head')`;
     out.tablesFound = `${t[0].n} of 9`;
     out.leagueTableView = v[0].n ? "found" : "missing";
     out.newRolesInstalled = r[0].n === 3 ? "yes" : "no (run database/002_roles.sql step 1)";
+=======
+    out.tablesFound = `${t[0].n} of 9`;
+    out.leagueTableView = v[0].n ? "found" : "missing";
+>>>>>>> 86c442be142d50f9b1a0476fba9af15c08d92238
     out.hint = t[0].n < 9 || !v[0].n
       ? "Some tables are missing. Run database/schema.sql in the Supabase SQL Editor on an empty project."
       : "Database looks fine. If the site still errors, check Vercel's runtime logs.";

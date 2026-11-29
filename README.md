@@ -54,6 +54,17 @@ Type `npm run dev`, then open http://localhost:3000. Click the person icon at th
 
 If the build fails, the first lines of the build log now say which folder is being built and what is missing.
 
+## Roblox review checklist
+- **Entry Link:** your site address, for example `https://ooferr-sports.vercel.app`
+- **Privacy Terms URL:** `https://ooferr-sports.vercel.app/privacy`
+- **Terms of Service URL:** `https://ooferr-sports.vercel.app/terms`
+- Set `CONTACT_EMAIL` in Vercel so the contact line on both pages shows a real address, then redeploy.
+- Request only the `openid` and `profile` scopes.
+- Record a demo video (1 minute or less) that starts signed out, shows you clicking "Sign in with Roblox", the Roblox consent screen, and the site after you are sent back.
+
+To delete a person's data on request, run this in the Supabase SQL Editor with their Roblox user ID:
+`delete from users where roblox_id = 123456789;`
+
 ## Staff roles
 Sign in as the Owner, open **Owner hub**, and add staff by their Roblox user ID and username:
 - **News**: post and delete news.

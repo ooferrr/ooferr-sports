@@ -54,3 +54,5 @@ input,select,textarea{background:var(--bg);color:var(--tx);border:1px solid var(
 .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs a.on{background:var(--tx);color:var(--bg)}
 .story{max-width:700px}.story p{font-size:1.1rem;line-height:1.7}
 @media (max-width:640px){header{grid-template-columns:44px 1fr 44px;gap:8px;padding:8px 10px}.mark,.circ{width:44px;height:44px}.menu{top:52px}.hero{min-height:320px;padding:28px 18px 20px}}
+.story ul{font-size:1.1rem;line-height:1.7;padding-left:22px}
+.fnav{display:flex;gap:24px;flex-wrap:wrap;justify-content:center}.fnav a{color:var(--tx);font-weight:600;text-decoration:none;padding:6px 2px;border-bottom:2px solid transparent}.fnav a:hover{border-bottom-color:#fff}

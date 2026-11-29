@@ -79,6 +79,14 @@ On an existing database, run `database/002_roles.sql` once (step 1, then step 2 
 2. Put your Supabase project URL in `SUPABASE_URL` and the **service role** key in `SUPABASE_SERVICE_ROLE_KEY`. This key is a secret. Never share it.
 3. In **Admin > Leagues & data**, each club has an "Upload crest" button (PNG, JPG, WebP or SVG, under 400 KB).
 
+## If crest uploads fail
+Open `/api/health` on your site; the `crestStorage` section says what is wrong. Common causes:
+- `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is missing, or you did not redeploy after adding them.
+- `SUPABASE_URL` must be the Project URL (`https://yourproject.supabase.co`), found in Project Settings > API. Not the database address.
+- The key must be a **secret** key (`sb_secret_...`) or the legacy `service_role` key, never the publishable/anon key.
+- The storage bucket must be named exactly `crests` (lowercase) and be set to **Public**.
+- Images must be PNG, JPG, WebP or SVG and under 400 KB.
+
 ## Things to know
 - Supabase's free plan pauses the project after 7 days with no activity. If the site shows errors after a quiet week, open Supabase and press **Restore**.
 - Spreadsheet import: `.csv` or `.xlsx` with a header row and columns Team, Pl, W, D, L, GF, GA, GD, Pts.

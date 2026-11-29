@@ -38,5 +38,23 @@ export async function GET() {
     out.errorCode = e?.code || e?.name || "unknown";
     out.hint = HINTS[e?.code] || "Check DATABASE_URL and the Vercel runtime logs.";
   }
+
+  // Crest storage check
+  const base = process.env.SUPABASE_URL?.trim().replace(/\/+$/, ""), key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  out.crestStorage = { SUPABASE_URL: Boolean(base), SUPABASE_SERVICE_ROLE_KEY: Boolean(key) };
+  if (base && !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(base)) out.crestStorage.urlNote = "SUPABASE_URL should look like https://yourproject.supabase.co (Project Settings > API > Project URL).";
+  if (base && key) {
+    try {
+      const hd = { apikey: key };
+      if (!key.startsWith("sb_")) hd.Authorization = `Bearer ${key}`;
+      const r = await fetch(`${base}/storage/v1/bucket/crests`, { headers: hd });
+      const j = await r.json().catch(() => ({}));
+      out.crestStorage.bucket = r.ok ? (j.public ? "found and public" : "found but NOT public: edit the bucket and turn on Public") : `not usable (HTTP ${r.status}: ${j.message || j.error || "unknown"})`;
+    } catch {
+      out.crestStorage.bucket = "could not reach SUPABASE_URL";
+    }
+  } else {
+    out.crestStorage.hint = "Add both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel, then redeploy, to enable crest uploads.";
+  }
   return Response.json(out);
 }

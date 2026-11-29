@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { signIn, signOut } from "@/auth";
 import { sql } from "@/lib/db";
 import { requirePerm } from "@/lib/session";
@@ -49,14 +50,28 @@ export async function updateStanding(fd) {
 }
 export async function uploadCrest(fd) {
   await requirePerm("data");
-  const id = ID(fd, "team_id"), f = fd.get("crest"), key = process.env.SUPABASE_SERVICE_ROLE_KEY, base = process.env.SUPABASE_URL;
+  const id = ID(fd, "team_id"), f = fd.get("crest");
+  if (!id) return;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(), base = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" }[f?.type];
-  if (!id || !f?.size || f.size > 400000 || !ext || !key || !base) return;
-  const path = `${id}-${Date.now()}.${ext}`;
-  const r = await fetch(`${base}/storage/v1/object/crests/${path}`, {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, apikey: key, "Content-Type": f.type }, body: Buffer.from(await f.arrayBuffer()),
-  });
-  if (r.ok) { await sql`update teams set crest_path = ${path} where id = ${id}::uuid`; done(); }
+  let code = "ok";
+  if (!key || !base) code = "noconfig";
+  else if (!f?.size) code = "nofile";
+  else if (f.size > 400000) code = "toobig";
+  else if (!ext) code = "badtype";
+  else {
+    const path = `${id}-${Date.now()}.${ext}`;
+    const headers = { apikey: key, "Content-Type": f.type };
+    if (!key.startsWith("sb_")) headers.Authorization = `Bearer ${key}`; // new-style sb_ keys go in apikey only
+    try {
+      const r = await fetch(`${base}/storage/v1/object/crests/${path}`, { method: "POST", headers, body: Buffer.from(await f.arrayBuffer()) });
+      if (r.ok) await sql`update teams set crest_path = ${path} where id = ${id}::uuid`;
+      else { console.error("Crest upload failed", r.status, await r.text()); code = "http" + r.status; }
+    } catch (e) { console.error("Crest upload error", e); code = "network"; }
+  }
+  const [t] = await sql`select l.slug from teams t join leagues l on l.id = t.league_id where t.id = ${id}::uuid`;
+  done();
+  redirect(`/admin?tab=leagues&league=${t?.slug ?? ""}&crest=${code}`);
 }
 export async function importLeague(fd) {
   const u = await requirePerm("data");

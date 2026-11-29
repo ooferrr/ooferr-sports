@@ -26,7 +26,7 @@ export default async function Admin({ searchParams }) {
       <div className="tabs">{allowed.map(([k, v]) => <Link key={k} href={`/admin?tab=${k}`} className={"btn alt" + (tab === k ? " on" : "")}>{v}</Link>)}</div>
       {tab === "news" && <NewsTab leagues={leagues} />}
       {tab === "broadcasts" && <BroadcastsTab leagues={leagues} />}
-      {tab === "leagues" && <LeaguesTab leagues={leagues} slug={sp.league} />}
+      {tab === "leagues" && <LeaguesTab leagues={leagues} slug={sp.league} crest={sp.crest} />}
     </div>
   );
 }
@@ -57,10 +57,23 @@ async function NewsTab({ leagues }) {
   </>);
 }
 
-async function LeaguesTab({ leagues, slug }) {
+const CREST_MSG = {
+  ok: ["Crest uploaded.", false],
+  noconfig: ["Crest uploads aren't set up yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel, then redeploy. Open /api/health to check.", true],
+  nofile: ["Choose an image first.", true],
+  toobig: ["That image is over 400 KB. Use a smaller file.", true],
+  badtype: ["Use a PNG, JPG, WebP or SVG image.", true],
+  network: ["Couldn't reach Supabase. Check that SUPABASE_URL looks like https://yourproject.supabase.co. Open /api/health to check.", true],
+};
+const HTTP_HINT = { 400: "Usually the storage bucket named crests doesn't exist.", 401: "The secret key isn't accepted.", 403: "The secret key isn't accepted.", 404: "The storage bucket named crests doesn't exist." };
+const crestMsg = (c) => !c ? null : CREST_MSG[c] ?? (c.startsWith("http") ? [`Supabase rejected the upload (error ${c.slice(4)}). ${HTTP_HINT[c.slice(4)] ?? ""} Open /api/health for details.`, true] : ["Upload failed.", true]);
+
+async function LeaguesTab({ leagues, slug, crest }) {
+  const msg = crestMsg(crest);
   const cur = leagues.find((l) => l.slug === slug) || leagues[0];
   const [table, fixtures] = cur ? await Promise.all([getTable(cur.id), getFixtures(cur.id)]) : [[], []];
   return (<>
+    {msg && <p className="card" style={{ borderColor: msg[1] ? "var(--rd)" : "var(--bl)", marginBottom: 12 }}>{msg[0]}</p>}
     <form action={A.createLeague} className="card"><h3>Add a league</h3>
       <div className="row"><input name="name" placeholder="League name" required /><input name="short" placeholder="Short code" size={8} /><input name="country" placeholder="Country" /><input name="color" type="color" defaultValue="#2020cf" /><button className="btn">Create league</button></div></form>
     <form action={A.importLeague} className="card" style={{ marginTop: 12 }}><h3>Import from a spreadsheet</h3>

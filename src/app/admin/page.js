@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { requireRole } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/session";
+import { can } from "@/lib/roles";
 import { getLeagues, getTable, getFixtures, getBroadcasts, getAllPosts } from "@/lib/data";
 import * as A from "@/lib/actions";
 import { Crest } from "@/components/ui";
 import { fmtDay, fmtTime } from "@/lib/format";
 
-const TABS = [["broadcasts", "Broadcasts"], ["news", "News"], ["articles", "Articles"], ["leagues", "Leagues & data"]];
+const TABS = [["news", "News", "news"], ["broadcasts", "Broadcasts", "broadcasts"], ["leagues", "Leagues & data", "data"]];
 const COLS = [["played", "Pl"], ["won", "W"], ["drawn", "D"], ["lost", "L"], ["goals_for", "GF"], ["goals_against", "GA"], ["goal_diff", "GD"], ["points", "Pts"]];
 const LeagueSelect = ({ leagues, blank }) => (
   <select name="league_id">{blank && <option value="">{blank}</option>}{leagues.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
@@ -13,16 +15,17 @@ const LeagueSelect = ({ leagues, blank }) => (
 const Del = ({ action, id, name = "id" }) => (<form action={action}><input type="hidden" name={name} value={id} /><button className="btn sm del">Delete</button></form>);
 
 export default async function Admin({ searchParams }) {
-  await requireRole("admin");
+  const user = await requireUser();
+  const allowed = TABS.filter(([, , perm]) => can(user.role, perm));
+  if (!allowed.length) redirect("/");
   const sp = await searchParams;
-  const tab = sp.tab || "broadcasts";
+  const tab = (allowed.find(([k]) => k === sp.tab) || allowed[0])[0];
   const leagues = await getLeagues();
   return (
-    <div className="page"><h1>Admin hub</h1>
-      <div className="tabs">{TABS.map(([k, v]) => <Link key={k} href={`/admin?tab=${k}`} className={"btn alt" + (tab === k ? " on" : "")}>{v}</Link>)}</div>
-      {tab === "broadcasts" && <BroadcastsTab leagues={leagues} />}
+    <div className="page"><h1>Staff hub</h1>
+      <div className="tabs">{allowed.map(([k, v]) => <Link key={k} href={`/admin?tab=${k}`} className={"btn alt" + (tab === k ? " on" : "")}>{v}</Link>)}</div>
       {tab === "news" && <NewsTab leagues={leagues} />}
-      {tab === "articles" && <ArticlesTab />}
+      {tab === "broadcasts" && <BroadcastsTab leagues={leagues} />}
       {tab === "leagues" && <LeaguesTab leagues={leagues} slug={sp.league} />}
     </div>
   );
@@ -50,25 +53,7 @@ async function NewsTab({ leagues }) {
       <div className="row"><input name="title" placeholder="Headline" size={40} required /><LeagueSelect leagues={leagues} blank="All sports" /></div>
       <textarea name="body" rows={5} placeholder="Story text. Leave a blank line between paragraphs." required /><button className="btn">Publish news</button></form>
     <h2>Published news</h2>
-    {posts.map((p) => (<div className="fx" key={p.id}><span><b>{p.title}</b> <span className="mu">{fmtDay(p.published_at)}</span></span><Del action={A.deletePost} id={p.id} /></div>))}
-  </>);
-}
-
-async function ArticlesTab() {
-  const posts = await getAllPosts("article");
-  return (<>
-    <p className="mu">Member articles may wait here for approval. The Owner hub controls this.</p>
-    {posts.map((p) => (
-      <div className="fx" key={p.id}>
-        <span><Link href={`/story/${p.id}`}><b>{p.title}</b></Link> <span className="mu">by {p.author || "unknown"}</span> <span className="tag">{p.status}</span></span>
-        <form action={A.setPostStatus} className="row" style={{ margin: 0 }}><input type="hidden" name="id" value={p.id} />
-          {p.status !== "published" && <button name="status" value="published" className="btn sm">Approve</button>}
-          {p.status === "pending" && <button name="status" value="rejected" className="btn sm alt">Reject</button>}
-        </form>
-        <Del action={A.deletePost} id={p.id} />
-      </div>
-    ))}
-    {!posts.length && <p className="mu">No articles yet.</p>}
+    {posts.map((p) => (<div className="fx" key={p.id}><span><b>{p.title}</b> <span className="mu">{fmtDay(p.published_at)}</span></span><Del action={A.deleteNews} id={p.id} /></div>))}
   </>);
 }
 

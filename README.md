@@ -1,6 +1,6 @@
 # Ooferr Sports website
 
-A Next.js site with Roblox sign-in, leagues, fixtures, standings, stats, news, member articles, a Plus hub (YouTube), an Admin hub and an Owner hub. The supplied JLeague Sans font family is bundled locally in `public/fonts`.
+A Next.js site with Roblox sign-in, leagues, fixtures, standings, stats, news, a Plus hub (YouTube), a Staff hub with News, Broadcaster and Head roles, and an Owner hub. The supplied JLeague Sans font family is bundled locally in `public/fonts`.
 
 **What you need (all free):** a computer, a GitHub account, a Supabase account, a Netlify account, and a Roblox account that is ID-verified.
 
@@ -53,6 +53,15 @@ Type `npm run dev`, then open http://localhost:3000. Click the person icon at th
 7. Vercel's free Hobby plan is for personal, non-commercial use. Check their terms again if you ever add sponsors, ads or payments.
 
 If the build fails, the first lines of the build log now say which folder is being built and what is missing.
+
+## Staff roles
+Sign in as the Owner, open **Owner hub**, and add staff by their Roblox user ID and username:
+- **News**: post and delete news.
+- **Broadcaster**: add and remove Plus broadcasts.
+- **Head**: news, broadcasts, and leagues, fixtures, standings, crests and spreadsheet imports.
+- **Owner**: everything, plus the Owner hub. Set with `OWNER_ROBLOX_ID`.
+
+On an existing database, run `database/002_roles.sql` once (step 1, then step 2 as a separate query).
 
 ## Crest uploads (optional)
 1. In Supabase open **Storage**, create a bucket named `crests`, and make it **public**.

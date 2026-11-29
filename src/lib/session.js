@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { sql } from "@/lib/db";
-
-const RANK = { member: 1, admin: 2, owner: 3 };
+import { can } from "@/lib/roles";
 
 // The signed-in person (with their role from the database), or null.
 export async function getUser() {
@@ -21,9 +20,9 @@ export async function requireUser() {
   if (!u) redirect("/api/auth/signin");
   return u;
 }
-export async function requireRole(role) {
+export async function requirePerm(perm) {
   const u = await getUser();
   if (!u) redirect("/api/auth/signin");
-  if (RANK[u.role] < RANK[role]) redirect("/");
+  if (!can(u.role, perm)) redirect("/");
   return u;
 }

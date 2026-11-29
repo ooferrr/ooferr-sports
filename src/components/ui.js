@@ -59,7 +59,7 @@ export function MatchStrip({ fixtures, broadcasts }) {
 }
 
 export function PostCard({ p }) {
-  const by = p.type === "news" ? "Ooferr Sports" : p.author || "A fan";
+  const by = p.author || "Ooferr Sports";
   return (
     <Link className="card" href={`/story/${p.id}`}>
       <div className="row" style={{ marginTop: 0 }}><span className="tag">{p.type}</span>{p.short_code && <span className="tag">{p.short_code}</span>}</div>

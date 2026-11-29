@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { getLeagues, getFixtures, getPosts, getBroadcasts } from "@/lib/data";
+import { getLeagues, getFixtures, getNews, getBroadcasts } from "@/lib/data";
 import { getUser } from "@/lib/session";
 import { MatchStrip, PostCard, BroadcastCard } from "@/components/ui";
 
 export default async function Home() {
-  const [leagues, fixtures, news, bc, user] = await Promise.all([getLeagues(), getFixtures(null, { upcoming: true }), getPosts("news", 3), getBroadcasts(), getUser()]);
+  const [leagues, fixtures, news, bc, user] = await Promise.all([getLeagues(), getFixtures(null, { upcoming: true }), getNews(3), getBroadcasts(), getUser()]);
   const live = bc.find((b) => b.is_live);
   return (
     <>

@@ -14,7 +14,7 @@
 -- =====================================================================
 
 -- ---------- Types ----------------------------------------------------
-create type user_role         as enum ('member', 'admin', 'owner');
+create type user_role         as enum ('member', 'news', 'broadcaster', 'head', 'owner');
 create type post_type         as enum ('news', 'article');
 create type post_status       as enum ('pending', 'published', 'rejected');
 create type fixture_status    as enum ('scheduled', 'live', 'finished', 'postponed');

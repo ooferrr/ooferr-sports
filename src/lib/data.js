@@ -28,14 +28,11 @@ export const getBroadcast = async (id) =>
 
 const POST = sql`p.id, p.type, p.title, p.body, p.status, p.author_id::text as author_id, p.published_at, p.created_at, l.short_code,
   coalesce(u.display_name, u.username) as author`;
-export const getPosts = (type, limit = 50) => sql`
+export const getNews = (limit = 50) => sql`
   select ${POST} from posts p left join leagues l on l.id = p.league_id left join users u on u.roblox_id = p.author_id
-  where p.type = ${type}::post_type and p.status = 'published' order by p.published_at desc limit ${limit}`;
+  where p.type = 'news' and p.status = 'published' order by p.published_at desc limit ${limit}`;
 export const getAllPosts = (type) => sql`
   select ${POST} from posts p left join leagues l on l.id = p.league_id left join users u on u.roblox_id = p.author_id
   where p.type = ${type}::post_type order by p.created_at desc`;
-export const getMyPosts = (userId) => sql`
-  select ${POST} from posts p left join leagues l on l.id = p.league_id left join users u on u.roblox_id = p.author_id
-  where p.type = 'article' and p.author_id = ${userId}::bigint order by p.created_at desc`;
 export const getPost = async (id) =>
   UUID.test(id) ? (await sql`select ${POST} from posts p left join leagues l on l.id = p.league_id left join users u on u.roblox_id = p.author_id where p.id = ${id}::uuid`)[0] : null;

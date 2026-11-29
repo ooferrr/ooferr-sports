@@ -1,16 +1,14 @@
 import Link from "next/link";
 import NavLinks from "./NavLinks";
-import { getLeagues, getSettings } from "@/lib/data";
+import { getLeagues } from "@/lib/data";
 import { getUser } from "@/lib/session";
+import { can, ROLE_LABEL } from "@/lib/roles";
 import { doSignIn, doSignOut } from "@/lib/actions";
 
 export default async function Header() {
-  const [leagues, user, settings] = await Promise.all([
-    getLeagues().catch(() => []),
-    getUser(),
-    getSettings().catch(() => null),
-  ]);
+  const [leagues, user] = await Promise.all([getLeagues().catch(() => []), getUser()]);
   const name = user ? user.display_name || user.username : "";
+  const r = user?.role;
   return (
     <header>
       <Link className="mark" href="/" aria-label="Ooferr Sports home"><img src="/mark-blue.png" alt="" /></Link>
@@ -26,18 +24,12 @@ export default async function Header() {
             <form action={doSignIn}><button>Sign in with Roblox</button></form>
           ) : (
             <>
-              <div className="hd">{name}<div className="sub">{user.role === "owner" ? "Owner" : user.role === "admin" ? "Admin" : "Plus member"}</div></div>
+              <div className="hd">{name}<div className="sub">{ROLE_LABEL[r] || "Plus member"}</div></div>
               <Link href="/plus">Ooferr Plus</Link>
-              {settings?.members_can_write && <Link href="/write">Write an article</Link>}
-              {user.role !== "member" && (
-                <>
-                  <Link href="/admin?tab=broadcasts">Admin: broadcasts</Link>
-                  <Link href="/admin?tab=news">Admin: news</Link>
-                  <Link href="/admin?tab=articles">Admin: articles</Link>
-                  <Link href="/admin?tab=leagues">Admin: leagues &amp; data</Link>
-                </>
-              )}
-              {user.role === "owner" && <Link href="/owner">Owner hub</Link>}
+              {can(r, "news") && <Link href="/admin?tab=news">Manage news</Link>}
+              {can(r, "broadcasts") && <Link href="/admin?tab=broadcasts">Manage broadcasts</Link>}
+              {can(r, "data") && <Link href="/admin?tab=leagues">Leagues &amp; data</Link>}
+              {can(r, "owner") && <Link href="/owner">Owner hub</Link>}
               <form action={doSignOut}><button>Sign out</button></form>
             </>
           )}

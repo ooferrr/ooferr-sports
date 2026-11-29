@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const NAV = [["/", "Home"], ["/fixtures", "Fixtures & Results"], ["/standings", "Standings"], ["/stats", "Stats"], ["/news", "News"], ["/articles", "Articles"], ["/plus", "Plus"]];
+const NAV = [["/", "Home"], ["/fixtures", "Fixtures & Results"], ["/standings", "Standings"], ["/stats", "Stats"], ["/news", "News"], ["/plus", "Plus"]];
 
 export default function NavLinks({ leagues }) {
   const p = usePathname();

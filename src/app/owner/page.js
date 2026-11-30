@@ -44,7 +44,7 @@ export default async function Owner() {
           <RoleSelect value="news" /><button className="btn">Add staff</button></form>
       </div>
       <h2>Recent activity</h2>
-      <div className="card">{logs.map((l, i) => <div className="fx" key={i}><span>{l.username || "Someone"} · {l.action} {l.target && <span className="mu">{String(l.target).slice(0, 40)}</span>}</span><span className="mu">{fmtDay(l.created_at)} {fmtTime(l.created_at)}</span></div>)}{!logs.length && <p className="mu">Nothing yet.</p>}</div>
+      <div className="card">{logs.map((l, i) => <div className="fx" key={i}><span>{l.username || "Someone"} · {l.action} {l.target && <span className="mu">{String(l.target).slice(0, 160)}</span>}</span><span className="mu">{fmtDay(l.created_at)} {fmtTime(l.created_at)}</span></div>)}{!logs.length && <p className="mu">Nothing yet.</p>}</div>
     </div>
   );
 }

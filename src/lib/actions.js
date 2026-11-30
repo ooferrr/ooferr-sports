@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { signIn, signOut } from "@/auth";
 import { sql } from "@/lib/db";
 import { requirePerm } from "@/lib/session";
-import { parseSheet } from "@/lib/import";
+import { readFileTeams, teamsFromCsvText, googleCsvUrl, loadGoogleSheets, buildClubs, FIELDS } from "@/lib/import";
 import { youtubeId, zonedToUtc, abbr } from "@/lib/format";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,6 +13,12 @@ const N = (fd, k) => { const n = parseInt(S(fd, k), 10); return Number.isFinite(
 const ID = (fd, k) => { const v = S(fd, k); return UUID.test(v) ? v : null; };
 const done = () => revalidatePath("/", "layout");
 const log = (u, action, target) => sql`insert into audit_log (actor_id, action, target) values (${u.id}::bigint, ${action}, ${target ?? null})`;
+// Go back to the leagues tab with a message (codes are explained in the admin page).
+async function back(leagueId, code) {
+  const [l] = leagueId ? await sql`select slug from leagues where id = ${leagueId}::uuid` : [];
+  done();
+  redirect(`/admin?tab=leagues&league=${l?.slug ?? ""}&msg=${code}`);
+}
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "league";
 
 // ----- sign in / out -----
@@ -73,36 +79,117 @@ export async function uploadCrest(fd) {
   done();
   redirect(`/admin?tab=leagues&league=${t?.slug ?? ""}&crest=${code}`);
 }
+// Saves clubs and their standings into a league (a new one if target is empty). Returns { lid, code }.
+async function saveClubs(u, target, name, rows) {
+  let lid = target, code = null;
+  try {
+    if (!lid) {
+      let slug = slugify(name);
+      if ((await sql`select 1 from leagues where slug = ${slug}`).length) slug += "-" + Math.random().toString(36).slice(2, 5);
+      const [l] = await sql`insert into leagues (slug, name, short_code, country) values (${slug}, ${name}, ${name.slice(0, 3).toUpperCase().padEnd(2, "X")}, 'Imported') returning id`;
+      lid = l.id;
+    }
+    await sql.begin(async (tx) => {
+      for (const t of rows) {
+        const [tm] = await tx`insert into teams (league_id, name, short_name) values (${lid}::uuid, ${t.name}, ${abbr(t.name)})
+          on conflict (league_id, name) do update set name = excluded.name returning id`;
+        await tx`update standings set played = ${t.played}, won = ${t.won}, drawn = ${t.drawn}, lost = ${t.lost},
+          goals_for = ${t.gf}, goals_against = ${t.ga}, goal_diff = ${t.gd}, points = ${t.points}, source = 'import' where team_id = ${tm.id}`;
+      }
+    });
+  } catch (e) {
+    console.error("Import save failed", e);
+    await log(u, "error.import.save", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "imp_error";
+  }
+  return { lid, code };
+}
+
+// Import from an uploaded .csv / .xlsx (columns are found by their names).
 export async function importLeague(fd) {
   const u = await requirePerm("data");
-  const f = fd.get("file"); if (!f?.size || f.size > 1500000) return;
-  const rows = parseSheet(Buffer.from(await f.arrayBuffer())); if (!rows.length) return;
-  let lid = ID(fd, "target");
-  if (!lid) {
-    const name = S(fd, "name") || f.name.replace(/\.\w+$/, "");
-    let slug = slugify(name);
-    if ((await sql`select 1 from leagues where slug = ${slug}`).length) slug += "-" + Math.random().toString(36).slice(2, 5);
-    const [l] = await sql`insert into leagues (slug, name, short_code, country) values (${slug}, ${name}, ${name.slice(0, 3).toUpperCase().padEnd(2, "X")}, 'Imported') returning id`;
-    lid = l.id;
-  }
-  await sql.begin(async (tx) => {
-    for (const t of rows) {
-      const [tm] = await tx`insert into teams (league_id, name, short_name) values (${lid}::uuid, ${t.name}, ${abbr(t.name)})
-        on conflict (league_id, name) do update set name = excluded.name returning id`;
-      await tx`update standings set played = ${t.played}, won = ${t.won}, drawn = ${t.drawn}, lost = ${t.lost},
-        goals_for = ${t.gf}, goals_against = ${t.ga}, goal_diff = ${t.gd}, points = ${t.points}, source = 'import' where team_id = ${tm.id}`;
+  const target = ID(fd, "target"), f = fd.get("file"), link = S(fd, "gsheet");
+  const hasFile = Boolean(f && f.size > 0);
+  if (!hasFile && !link) return back(target, "imp_nofile");
+  if (hasFile && f.size > 1500000) return back(target, "imp_big");
+  let rows = [], code = null;
+  try {
+    if (hasFile) rows = await readFileTeams(Buffer.from(await f.arrayBuffer()), f.name);
+    else {
+      const url = googleCsvUrl(link);
+      if (!url) code = "imp_glink";
+      else {
+        const r = await fetch(url, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0" } });
+        const text = await r.text();
+        if (!r.ok || /^\s*<(!doctype|html)/i.test(text)) code = "imp_gprivate";
+        else rows = teamsFromCsvText(text);
+      }
     }
-  });
-  await log(u, "league.import", `${rows.length} clubs`); done();
+  } catch (e) {
+    console.error("Import read failed", e);
+    await log(u, "error.import.read", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "imp_read";
+  }
+  if (code) return back(target, code);
+  if (!rows.length) return back(target, "imp_noclubs");
+  const { lid, code: c2 } = await saveClubs(u, target, S(fd, "name") || (hasFile ? f.name.replace(/\.\w+$/, "") : "Imported league"), rows);
+  if (c2) return back(lid, c2);
+  await log(u, "league.import", `${rows.length} clubs`);
+  return back(lid, `imp_ok_${rows.length}`);
+}
+
+// Import from a Google Sheet after the admin chose the tab and columns. Everything is checked again here.
+export async function importMapped(fd) {
+  const u = await requirePerm("data");
+  const target = ID(fd, "target"), link = S(fd, "sheet");
+  let rows = [], code = null, sheetName = "";
+  try {
+    const data = await loadGoogleSheets(link, true);
+    if (data.error) code = data.error === "private" ? "imp_gprivate" : data.error === "link" ? "imp_glink" : "imp_read";
+    else {
+      const sheet = data.sheets[parseInt(S(fd, "st"), 10)] ?? data.sheets[0];
+      sheetName = sheet.name;
+      const hr = Math.max(0, (parseInt(S(fd, "hr"), 10) || 1) - 1);
+      const map = Object.fromEntries(FIELDS.map(([k]) => [k, S(fd, "m_" + k)]));
+      const res = buildClubs(sheet.rows, hr, map);
+      if (res.errors.length) code = "imp_invalid"; else rows = res.clubs;
+    }
+  } catch (e) {
+    console.error("Mapped import read failed", e);
+    await log(u, "error.import.read", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "imp_read";
+  }
+  if (code) return back(target, code);
+  if (!rows.length) return back(target, "imp_noclubs");
+  const { lid, code: c2 } = await saveClubs(u, target, S(fd, "name") || sheetName || "Imported league", rows);
+  if (c2) return back(lid, c2);
+  await log(u, "league.import", `${rows.length} clubs from Google Sheet`);
+  return back(lid, `imp_ok_${rows.length}`);
 }
 
 // ----- fixtures (Head) -----
 export async function addFixture(fd) {
-  await requirePerm("data");
-  const lid = ID(fd, "league_id"), h = ID(fd, "home"), a = ID(fd, "away"); if (!lid || !h || !a || h === a) return;
+  const u = await requirePerm("data");
+  const lid = ID(fd, "league_id"), h = ID(fd, "home"), a = ID(fd, "away");
+  if (!lid) return;
+  if (!h || !a) return back(lid, "fx_needteams");
+  if (h === a) return back(lid, "fx_same");
   const k = S(fd, "kickoff");
-  await sql`insert into fixtures (league_id, home_team_id, away_team_id, kickoff_at, venue)
-    values (${lid}::uuid, ${h}::uuid, ${a}::uuid, ${k ? zonedToUtc(k) : null}, ${S(fd, "venue") || null})`; done();
+  let when = null;
+  if (k) {
+    when = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(k) ? zonedToUtc(k) : null;
+    if (!when || Number.isNaN(when.getTime())) return back(lid, "fx_date");
+  }
+  let code = "fx_ok";
+  try {
+    await sql`insert into fixtures (league_id, home_team_id, away_team_id, kickoff_at, venue)
+      values (${lid}::uuid, ${h}::uuid, ${a}::uuid, ${when}, ${S(fd, "venue") || null})`;
+  } catch (e) {
+    console.error("Add fixture failed", e);
+    await log(u, "error.fixture", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "fx_error";
+  }
+  return back(lid, code);
 }
 export async function setResult(fd) {
   await requirePerm("data"); const id = ID(fd, "id"); if (!id) return;

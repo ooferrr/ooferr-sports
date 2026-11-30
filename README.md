@@ -87,6 +87,10 @@ Open `/api/health` on your site; the `crestStorage` section says what is wrong. 
 - The storage bucket must be named exactly `crests` (lowercase) and be set to **Public**.
 - Images must be PNG, JPG, WebP or SVG and under 400 KB.
 
+## Importing standings
+In **Staff hub > Leagues & data > Import** you can upload a `.csv` or `.xlsx`, or paste a Google Sheets link.
+For a Google Sheet use the guided card: it lists the tabs, suggests which column is which, shows a preview and checks the numbers before importing. Press Share and set General access to "Anyone with the link" (Viewer). If the link points at a particular tab (the address ends in `#gid=...`), that tab is used. If an import or a fixture fails, the reason is shown in the Owner hub under Recent activity.
+
 ## Things to know
 - Supabase's free plan pauses the project after 7 days with no activity. If the site shows errors after a quiet week, open Supabase and press **Restore**.
 - Spreadsheet import: `.csv` or `.xlsx` with a header row and columns Team, Pl, W, D, L, GF, GA, GD, Pts.

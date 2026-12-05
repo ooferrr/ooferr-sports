@@ -12,13 +12,14 @@ export default async function Watch({ params }) {
   const locked = b.plus_only && !user;
   return (
     <div className="page">
-      <Link href="/plus" className="mu">Back to Plus</Link>
+      <Link href="/plus" className="mu">Back to Sports+</Link>
       <h1 style={{ marginTop: 8 }}>{b.title}</h1>
       <div className="player">
-        {locked ? (<div><p><span className="plus">Plus</span> content</p><form action={doSignIn}><button className="btn">Sign in with Roblox</button></form></div>)
+        {locked ? (<div><p><span className="plus">Sports+</span> content</p><form action={doSignIn}><button className="btn">Sign in with Roblox</button></form></div>)
           : b.youtube_id ? <iframe src={`https://www.youtube-nocookie.com/embed/${b.youtube_id}`} allowFullScreen title={b.title} />
           : <p>No YouTube video linked yet.</p>}
       </div>
+      {b.fixture_id && <p><Link href={`/game/${b.fixture_id}`} className="btn alt sm">Open the game hub</Link></p>}
       <p className="mu">{b.category} · {b.starts_at ? `${fmtDay(b.starts_at)} ${fmtTime(b.starts_at)}` : "Available now"}</p>
     </div>
   );

@@ -23,7 +23,7 @@ export default async function Owner() {
       <div className="grid">{stat.map(([n, v]) => <div className="card" key={n}><div className="mu">{n}</div><h3>{String(v)}</h3></div>)}</div>
       <h2>Roles</h2>
       <div className="card">
-        <p className="mu" style={{ marginTop: 0 }}><b>News</b> can post and delete news. <b>Broadcaster</b> can add and remove Plus broadcasts. <b>Head</b> can do both, and also manage leagues, fixtures, standings, crests and spreadsheet imports. Only you have the Owner hub.</p>
+        <p className="mu" style={{ marginTop: 0 }}><b>News</b> can post and delete news. <b>Broadcaster</b> can add and remove Sports+ broadcasts. <b>Head</b> can do both, and also manage leagues, fixtures, standings, crests and spreadsheet imports. Only you have the Owner hub.</p>
       </div>
       <h2>Staff</h2>
       <div className="card">

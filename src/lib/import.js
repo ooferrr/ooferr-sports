@@ -1,3 +1,5 @@
+import { zonedToUtc } from "./format.js";
+
 const MAX_ROWS = 2000, MAX_COLS = 60;
 const norm = (k) => String(k ?? "").toLowerCase().replace(/[^a-z]/g, "");
 
@@ -18,6 +20,24 @@ const SYN = {
   points: ["pts", "points", "pt"],
 };
 const ALL_SYN = new Set(Object.values(SYN).flat());
+
+// ---- fixtures ----
+export const FIX_FIELDS = [
+  ["home", "Home club"], ["away", "Away club"], ["date", "Date"], ["time", "Time"], ["venue", "Venue"],
+  ["hscore", "Home score"], ["ascore", "Away score"], ["mw", "Matchweek"],
+];
+const FLABEL = Object.fromEntries(FIX_FIELDS);
+export const FIX_SYN = {
+  home: ["home", "hometeam", "homeclub", "team1", "h"],
+  away: ["away", "awayteam", "awayclub", "team2", "visitor", "visitors"],
+  date: ["date", "day", "matchdate", "kickoffdate", "kickoff"],
+  time: ["time", "ko", "kot", "kickofftime"],
+  venue: ["venue", "stadium", "ground", "location"],
+  hscore: ["hs", "homescore", "homegoals", "hg", "score1", "fthg"],
+  ascore: ["as", "awayscore", "awaygoals", "ag", "score2", "ftag"],
+  mw: ["mw", "matchweek", "week", "round", "gameweek", "gw", "md", "matchday"],
+};
+export const FIX_SET = new Set(Object.values(FIX_SYN).flat());
 
 export const colLetter = (i) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 
@@ -100,23 +120,23 @@ export async function loadGoogleSheets(link, fresh = false) {
 }
 
 // ---------- detection ----------
-export function detectHeaderRow(rows) {
+export function detectHeaderRow(rows, set = ALL_SYN) {
   let best = 0, score = -1;
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const s = rows[i].filter((c) => ALL_SYN.has(norm(c))).length;
+    const s = rows[i].filter((c) => set.has(norm(c))).length;
     if (s > score) { score = s; best = i; }
   }
   return { index: best, score: Math.max(score, 0) };
 }
 
-export function suggestMapping(rows, headerIdx) {
+export function suggestMapping(rows, headerIdx, fields = FIELDS, syn = SYN) {
   const header = rows[headerIdx] || [], map = {}, used = new Set();
-  for (const [k] of FIELDS) {
-    const i = header.findIndex((h, idx) => !used.has(idx) && SYN[k].includes(norm(h)));
+  for (const [k] of fields) {
+    const i = header.findIndex((h, idx) => !used.has(idx) && syn[k].includes(norm(h)));
     map[k] = i >= 0 ? i : "";
     if (i >= 0) used.add(i);
   }
-  if (map.team === "") {
+  if (fields === FIELDS && map.team === "") {
     const data = rows.slice(headerIdx + 1, headerIdx + 21);
     for (let c = 0; c < header.length; c++) {
       if (used.has(c)) continue;
@@ -197,9 +217,125 @@ function clubsFromTable(rows) {
 export const teamsFromCsvText = (text) => clubsFromTable(parseCsvRows(text));
 
 // .csv is read directly; .xlsx/.xls use the spreadsheet library, which is only loaded when needed.
+export async function readFileSheets(buffer, filename = "") {
+  if (/\.(csv|txt)$/i.test(filename)) return [{ name: "Sheet", rows: parseCsvRows(buffer.toString("utf8")) }];
+  return workbookToSheets(buffer);
+}
 export async function readFileTeams(buffer, filename = "") {
   if (/\.(csv|txt)$/i.test(filename)) return teamsFromCsvText(buffer.toString("utf8"));
   const sheets = await workbookToSheets(buffer);
   const scored = sheets.map((s) => detectHeaderRow(s.rows).score);
   return clubsFromTable(sheets[Math.max(0, scored.indexOf(Math.max(...scored)))]?.rows ?? []);
+}
+
+
+// ---------- fixtures: dates and times ----------
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const pad = (n) => String(n).padStart(2, "0");
+const realDate = (y, mo, d) => { const t = new Date(Date.UTC(y, mo - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d; };
+
+function parseTime(s) {
+  const m = String(s).trim().match(/(\d{1,2})[:.](\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i);
+  if (!m) return null;
+  let h = +m[1]; const mi = +m[2], ap = m[3]?.toLowerCase().replace(/\./g, "");
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  return h < 24 && mi < 60 ? { h, mi } : null;
+}
+
+// Returns { y, mo, d, rest } or null. dfmt is "dmy" or "mdy" for numeric dates like 4/12/2026.
+function parseDateParts(raw, dfmt, defYear) {
+  const s = String(raw).trim().replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i, "");
+  let m;
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return { y: +m[1], mo: +m[2], d: +m[3], rest: s.slice(m[0].length) };
+  if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/))) {
+    let y = +m[3]; if (y < 100) y += 2000;
+    const [d, mo] = dfmt === "mdy" ? [+m[2], +m[1]] : [+m[1], +m[2]];
+    return { y, mo, d, rest: s.slice(m[0].length) };
+  }
+  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s*(\d{4})?/)) && MONTHS[m[2].slice(0, 3).toLowerCase()])
+    return { y: m[3] ? +m[3] : defYear, mo: MONTHS[m[2].slice(0, 3).toLowerCase()], d: +m[1], rest: s.slice(m[0].length) };
+  if ((m = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/)) && MONTHS[m[1].slice(0, 3).toLowerCase()])
+    return { y: m[3] ? +m[3] : defYear, mo: MONTHS[m[1].slice(0, 3).toLowerCase()], d: +m[2], rest: s.slice(m[0].length) };
+  return null;
+}
+
+// Returns { when: Date|null, noTime: bool } or { error }.
+export function parseWhen(dateRaw, timeRaw, { dfmt = "dmy", year = new Date().getFullYear() } = {}) {
+  const dr = String(dateRaw ?? "").trim(), tr = String(timeRaw ?? "").trim();
+  if (!dr) return { when: null, noTime: false };
+  const p = parseDateParts(dr, dfmt, year);
+  if (!p || p.mo < 1 || p.mo > 12 || p.d < 1 || !realDate(p.y, p.mo, p.d)) return { error: "date" };
+  let t = tr ? parseTime(tr) : parseTime(p.rest);
+  if (tr && !t) return { error: "time" };
+  const noTime = !t; t = t || { h: 12, mi: 0 };
+  return { when: zonedToUtc(`${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(t.h)}:${pad(t.mi)}`), noTime };
+}
+
+// ---------- fixtures: validation ----------
+// ctx: { teams: [club names already in the league], createMissing, dfmt, year }
+export function buildFixtures(rows, headerIdx, map, ctx = {}) {
+  const errors = [], warnings = [], col = {};
+  for (const [k] of FIX_FIELDS) { const v = map[k]; col[k] = v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v); }
+  if (col.home == null || col.away == null) errors.push("Choose the home club and away club columns.");
+  const used = FIX_FIELDS.map(([k]) => col[k]).filter((v) => v != null);
+  if (new Set(used).size !== used.length) errors.push("The same column is chosen for more than one field.");
+  if (errors.length) return { items: [], errors, warnings };
+
+  const known = new Map((ctx.teams || []).map((n) => [n.trim().toLowerCase(), n]));
+  const items = [], unknown = new Set(), same = [], badDate = [], badTime = [], badScore = [], half = [], negs = [], badMw = [], dupe = [], seen = new Set();
+  let noDate = 0, noTime = 0;
+  const cell = (r, k) => (col[k] == null ? "" : String(r[col[k]] ?? "").trim());
+  const score = (raw) => { if (raw === "" || /^[-–—?]+$/.test(raw) || /^(tbd|tbc|v|vs)$/i.test(raw)) return { v: null }; const n = toInt(raw); return n == null ? { bad: true } : { v: n }; };
+
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i], rowNo = i + 1;
+    if (r.every((c) => c === "")) continue;
+    const home = cell(r, "home"), away = cell(r, "away");
+    if (!home && !away) continue;
+    if (!home || !away) { same.push(`row ${rowNo} is missing a club`); continue; }
+    if (home.toLowerCase() === away.toLowerCase()) { same.push(`row ${rowNo}: ${home} v ${away}`); continue; }
+    for (const n of [home, away]) if (!known.has(n.toLowerCase())) unknown.add(n);
+
+    const w = parseWhen(cell(r, "date"), cell(r, "time"), { dfmt: ctx.dfmt, year: ctx.year });
+    if (w.error === "date") badDate.push(`row ${rowNo} ("${cell(r, "date").slice(0, 20)}")`);
+    else if (w.error === "time") badTime.push(`row ${rowNo} ("${cell(r, "time").slice(0, 12)}")`);
+    if (w.when === null && !w.error) noDate++;
+    if (w.noTime) noTime++;
+
+    const hs = score(cell(r, "hscore")), as = score(cell(r, "ascore"));
+    if (hs.bad || as.bad) badScore.push(`row ${rowNo}`);
+    else if ((hs.v == null) !== (as.v == null)) half.push(`row ${rowNo}`);
+    else if ((hs.v ?? 0) < 0 || (as.v ?? 0) < 0) negs.push(`row ${rowNo}`);
+
+    let mw = null; const mwRaw = cell(r, "mw");
+    if (mwRaw !== "") { mw = toInt(mwRaw.replace(/^\D+/, "")); if (mw == null || mw < 1) { badMw.push(`row ${rowNo} ("${mwRaw.slice(0, 12)}")`); mw = null; } }
+
+    const key = `${home.toLowerCase()}|${away.toLowerCase()}|${w.when ? w.when.getTime() : ""}`;
+    if (seen.has(key)) dupe.push(`${home} v ${away} (row ${rowNo})`); else seen.add(key);
+    items.push({ home: known.get(home.toLowerCase()) ?? home, away: known.get(away.toLowerCase()) ?? away, when: w.when ?? null, venue: cell(r, "venue") || null, hs: hs.v ?? null, ascore: as.v ?? null, mw });
+  }
+  if (same.length) errors.push(`These rows can't be used: ${list(same)}.`);
+  if (badDate.length) errors.push(`Couldn't read the date on ${list(badDate)}. Try the other date order (day/month or month/day) below.`);
+  if (badTime.length) errors.push(`Couldn't read the time on ${list(badTime)}.`);
+  if (badScore.length) errors.push(`Scores that aren't whole numbers on ${list(badScore)}.`);
+  if (half.length) errors.push(`Only one score filled in on ${list(half)}. Fill in both or neither.`);
+  if (negs.length) errors.push(`Negative scores on ${list(negs)}.`);
+  if (badMw.length) errors.push(`Matchweek isn't a number on ${list(badMw)}.`);
+  if (unknown.size && !ctx.createMissing) errors.push(`These clubs aren't in this league yet: ${list([...unknown])}. Add them first, or tick "Create missing clubs".`);
+  if (unknown.size && ctx.createMissing) warnings.push(`New clubs will be created: ${list([...unknown])}.`);
+  if (!items.length && !errors.length) errors.push("No fixtures found. Check the tab, the header row and the club columns.");
+  if (dupe.length) warnings.push(`Repeated fixtures in the sheet: ${list(dupe)}.`);
+  if (noDate) warnings.push(`${noDate} fixture(s) have no date and will show as "to be confirmed".`);
+  if (noTime) warnings.push(`${noTime} fixture(s) have a date but no kick-off time; 12:00 was used.`);
+  return { items, errors, warnings };
+}
+
+// For file uploads: pick the best tab and map the columns by their header names.
+export function autoFixtures(sheets, ctx) {
+  const scored = sheets.map((s) => detectHeaderRow(s.rows, FIX_SET).score);
+  const sheet = sheets[Math.max(0, scored.indexOf(Math.max(...scored)))];
+  if (!sheet) return { items: [], errors: ["The file has no data."], warnings: [] };
+  const hr = detectHeaderRow(sheet.rows, FIX_SET).index;
+  return buildFixtures(sheet.rows, hr, suggestMapping(sheet.rows, hr, FIX_FIELDS, FIX_SYN), ctx);
 }

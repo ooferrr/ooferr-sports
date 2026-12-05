@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { signIn, signOut } from "@/auth";
 import { sql } from "@/lib/db";
 import { requirePerm } from "@/lib/session";
-import { readFileTeams, teamsFromCsvText, googleCsvUrl, loadGoogleSheets, buildClubs, FIELDS } from "@/lib/import";
+import { readFileTeams, teamsFromCsvText, googleCsvUrl, loadGoogleSheets, buildClubs, FIELDS, FIX_FIELDS, buildFixtures, autoFixtures, readFileSheets } from "@/lib/import";
 import { youtubeId, zonedToUtc, abbr } from "@/lib/format";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,6 +20,25 @@ async function back(leagueId, code) {
   redirect(`/admin?tab=leagues&league=${l?.slug ?? ""}&msg=${code}`);
 }
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "league";
+
+// Uploads an image to the public "crests" storage bucket. Returns { path } or { code }.
+async function storeImage(f, prefix, maxBytes) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(), base = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
+  const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" }[f?.type];
+  if (!key || !base) return { code: "noconfig" };
+  if (!f?.size) return { code: "nofile" };
+  if (f.size > maxBytes) return { code: "toobig" };
+  if (!ext) return { code: "badtype" };
+  const path = `${prefix}-${Date.now()}.${ext}`;
+  const headers = { apikey: key, "Content-Type": f.type };
+  if (!key.startsWith("sb_")) headers.Authorization = `Bearer ${key}`;
+  try {
+    const r = await fetch(`${base}/storage/v1/object/crests/${path}`, { method: "POST", headers, body: Buffer.from(await f.arrayBuffer()) });
+    if (r.ok) return { path };
+    console.error("Image upload failed", r.status, await r.text());
+    return { code: "http" + r.status };
+  } catch (e) { console.error("Image upload error", e); return { code: "network" }; }
+}
 
 // ----- sign in / out -----
 export async function doSignIn() { await signIn("roblox", { redirectTo: "/" }); }
@@ -182,8 +201,8 @@ export async function addFixture(fd) {
   }
   let code = "fx_ok";
   try {
-    await sql`insert into fixtures (league_id, home_team_id, away_team_id, kickoff_at, venue)
-      values (${lid}::uuid, ${h}::uuid, ${a}::uuid, ${when}, ${S(fd, "venue") || null})`;
+    await sql`insert into fixtures (league_id, home_team_id, away_team_id, kickoff_at, venue, matchweek)
+      values (${lid}::uuid, ${h}::uuid, ${a}::uuid, ${when}, ${S(fd, "venue") || null}, ${N(fd, "matchweek")})`;
   } catch (e) {
     console.error("Add fixture failed", e);
     await log(u, "error.fixture", String(e?.message ?? e).slice(0, 200)).catch(() => {});
@@ -194,7 +213,9 @@ export async function addFixture(fd) {
 export async function setResult(fd) {
   await requirePerm("data"); const id = ID(fd, "id"); if (!id) return;
   const st = ["scheduled", "live", "finished", "postponed"].includes(S(fd, "status")) ? S(fd, "status") : "scheduled";
-  await sql`update fixtures set home_score = ${N(fd, "home_score")}, away_score = ${N(fd, "away_score")}, status = ${st}::fixture_status where id = ${id}::uuid`; done();
+  const mw = N(fd, "matchweek");
+  await sql`update fixtures set home_score = ${N(fd, "home_score")}, away_score = ${N(fd, "away_score")}, status = ${st}::fixture_status,
+    matchweek = ${mw != null && mw > 0 ? mw : null} where id = ${id}::uuid`; done();
 }
 export async function deleteFixture(fd) {
   await requirePerm("data"); const id = ID(fd, "id"); if (!id) return;
@@ -205,10 +226,16 @@ export async function deleteFixture(fd) {
 export async function addBroadcast(fd) {
   const u = await requirePerm("broadcasts"); const title = S(fd, "title"); if (!title) return;
   const cat = ["live", "highlights", "replay", "documentary", "show"].includes(S(fd, "category")) ? S(fd, "category") : "show";
-  const when = S(fd, "starts_at");
-  await sql`insert into broadcasts (league_id, title, category, starts_at, youtube_id, is_live, plus_only, created_by)
-    values (${ID(fd, "league_id")}, ${title}, ${cat}::broadcast_category, ${when ? zonedToUtc(when) : null}, ${youtubeId(S(fd, "youtube"))},
+  const when = S(fd, "starts_at"), fixtureId = ID(fd, "fixture_id");
+  let leagueId = ID(fd, "league_id");
+  if (fixtureId && !leagueId) { const [x] = await sql`select league_id from fixtures where id = ${fixtureId}::uuid`; leagueId = x?.league_id ?? null; }
+  await sql`insert into broadcasts (league_id, fixture_id, title, category, starts_at, youtube_id, is_live, plus_only, created_by)
+    values (${leagueId}, ${fixtureId}, ${title}, ${cat}::broadcast_category, ${when ? zonedToUtc(when) : null}, ${youtubeId(S(fd, "youtube"))},
             ${fd.get("is_live") === "on"}, ${fd.get("plus_only") === "on"}, ${u.id}::bigint)`; done();
+}
+export async function assignBroadcast(fd) {
+  await requirePerm("broadcasts"); const id = ID(fd, "id"); if (!id) return;
+  await sql`update broadcasts set fixture_id = ${ID(fd, "fixture_id")} where id = ${id}::uuid`; done();
 }
 export async function deleteBroadcast(fd) {
   await requirePerm("broadcasts"); const id = ID(fd, "id"); if (!id) return;
@@ -218,8 +245,14 @@ export async function deleteBroadcast(fd) {
 // ----- news (News or Head) -----
 export async function addNews(fd) {
   const u = await requirePerm("news"); const t = S(fd, "title"), b = S(fd, "body"); if (!t || !b) return;
-  await sql`insert into posts (type, title, body, league_id, author_id, status) values ('news', ${t}, ${b}, ${ID(fd, "league_id")}, ${u.id}::bigint, 'published')`;
+  let path = null, imgCode = null; const img = fd.get("image");
+  if (img && img.size > 0) {
+    const r = await storeImage(img, `news/${Math.random().toString(36).slice(2, 10)}`, 1500000);
+    if (r.path) path = r.path; else imgCode = r.code;
+  }
+  await sql`insert into posts (type, title, body, league_id, author_id, status, image_path) values ('news', ${t}, ${b}, ${ID(fd, "league_id")}, ${u.id}::bigint, 'published', ${path})`;
   await log(u, "news.post", t.slice(0, 60)); done();
+  redirect(`/admin?tab=news&msg=${imgCode ? "newsimg_" + imgCode : "news_ok"}`);
 }
 export async function deleteNews(fd) {
   const u = await requirePerm("news"); const id = ID(fd, "id"); if (!id) return;
@@ -239,4 +272,116 @@ export async function removeStaff(fd) {
   const u = await requirePerm("owner"); const id = S(fd, "roblox_id"); if (!/^\d{1,18}$/.test(id)) return;
   await sql`update users set role = 'member' where roblox_id = ${id}::bigint and role <> 'owner'`;
   await log(u, "role.remove", id); done();
+}
+
+// ----- league logos, club colours (Head) -----
+export async function uploadLeagueLogo(fd) {
+  await requirePerm("data"); const id = ID(fd, "league_id"); if (!id) return;
+  const r = await storeImage(fd.get("logo"), `league-${id}`, 400000);
+  if (r.path) await sql`update leagues set logo_path = ${r.path} where id = ${id}::uuid`;
+  return back(id, r.path ? "ok" : r.code);
+}
+export async function clearLeagueLogo(fd) {
+  await requirePerm("data"); const id = ID(fd, "league_id"); if (!id) return;
+  await sql`update leagues set logo_path = null where id = ${id}::uuid`; return back(id, "ok");
+}
+export async function setTeamColor(fd) {
+  await requirePerm("data"); const id = ID(fd, "team_id"); if (!id) return;
+  const c = S(fd, "color"), val = fd.get("clear") === null && /^#[0-9a-f]{6}$/i.test(c) ? c : null;
+  await sql`update teams set color = ${val} where id = ${id}::uuid`;
+  const [t] = await sql`select league_id from teams where id = ${id}::uuid`;
+  return back(t?.league_id, "color_ok");
+}
+
+// ----- fixture imports (Head) -----
+async function saveFixtures(u, lid, items, createMissing) {
+  let code = null, added = 0, updated = 0;
+  try {
+    await sql.begin(async (tx) => {
+      const teams = await tx`select id, name from teams where league_id = ${lid}::uuid`;
+      const idOf = new Map(teams.map((t) => [t.name.trim().toLowerCase(), t.id]));
+      const need = async (name) => {
+        const k = name.trim().toLowerCase();
+        if (idOf.has(k)) return idOf.get(k);
+        if (!createMissing) throw new Error("Unknown club: " + name);
+        const [t] = await tx`insert into teams (league_id, name, short_name) values (${lid}::uuid, ${name.trim()}, ${abbr(name)})
+          on conflict (league_id, name) do update set name = excluded.name returning id`;
+        idOf.set(k, t.id); return t.id;
+      };
+      for (const it of items) {
+        const h = await need(it.home), a = await need(it.away);
+        const status = it.hs != null && it.ascore != null ? "finished" : "scheduled";
+        const ex = await tx`select id from fixtures where league_id = ${lid}::uuid and home_team_id = ${h}::uuid and away_team_id = ${a}::uuid and kickoff_at is not distinct from ${it.when}`;
+        if (ex.length) {
+          await tx`update fixtures set home_score = ${it.hs}, away_score = ${it.ascore}, status = ${status}::fixture_status,
+            venue = coalesce(${it.venue}, venue), matchweek = coalesce(${it.mw}, matchweek) where id = ${ex[0].id}::uuid`;
+          updated++;
+        } else {
+          await tx`insert into fixtures (league_id, home_team_id, away_team_id, kickoff_at, venue, home_score, away_score, status, matchweek)
+            values (${lid}::uuid, ${h}::uuid, ${a}::uuid, ${it.when}, ${it.venue}, ${it.hs}, ${it.ascore}, ${status}::fixture_status, ${it.mw})`;
+          added++;
+        }
+      }
+    });
+  } catch (e) {
+    console.error("Fixture import save failed", e);
+    await log(u, "error.import.fixtures", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "imp_fx_error";
+  }
+  return { code, added, updated };
+}
+const fxCtx = async (fd, lid) => ({
+  teams: (await sql`select name from teams where league_id = ${lid}::uuid`).map((t) => t.name),
+  createMissing: S(fd, "mk") === "1" || fd.get("mk") === "on",
+  dfmt: S(fd, "dfmt") === "mdy" ? "mdy" : "dmy",
+  year: parseInt(S(fd, "yr"), 10) || new Date().getFullYear(),
+});
+
+export async function importFixturesFile(fd) {
+  const u = await requirePerm("data"); const lid = ID(fd, "league_id"); if (!lid) return;
+  const f = fd.get("file");
+  if (!f || !f.size) return back(lid, "imp_nofile");
+  if (f.size > 1500000) return back(lid, "imp_big");
+  let res = null, code = null;
+  try { res = autoFixtures(await readFileSheets(Buffer.from(await f.arrayBuffer()), f.name), await fxCtx(fd, lid)); }
+  catch (e) {
+    console.error("Fixture file read failed", e);
+    await log(u, "error.import.read", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "imp_read";
+  }
+  if (code) return back(lid, code);
+  if (res.errors.length) {
+    await log(u, "error.import.fixtures", res.errors.join(" ").slice(0, 200)).catch(() => {});
+    return back(lid, "imp_fx_invalid");
+  }
+  const r = await saveFixtures(u, lid, res.items, (await fxCtx(fd, lid)).createMissing);
+  if (r.code) return back(lid, r.code);
+  await log(u, "fixtures.import", `${r.added} added, ${r.updated} updated`);
+  return back(lid, `imp_fx_ok_${r.added}_${r.updated}`);
+}
+
+export async function importFixturesMapped(fd) {
+  const u = await requirePerm("data"); const lid = ID(fd, "league_id"), link = S(fd, "sheet"); if (!lid) return;
+  let items = [], code = null, ctx = null;
+  try {
+    ctx = await fxCtx(fd, lid);
+    const data = await loadGoogleSheets(link, true);
+    if (data.error) code = data.error === "private" ? "imp_gprivate" : data.error === "link" ? "imp_glink" : "imp_read";
+    else {
+      const sheet = data.sheets[parseInt(S(fd, "st"), 10)] ?? data.sheets[0];
+      const hr = Math.max(0, (parseInt(S(fd, "hr"), 10) || 1) - 1);
+      const map = Object.fromEntries(FIX_FIELDS.map(([k]) => [k, S(fd, "m_" + k)]));
+      const res = buildFixtures(sheet.rows, hr, map, ctx);
+      if (res.errors.length) code = "imp_fx_invalid"; else items = res.items;
+    }
+  } catch (e) {
+    console.error("Mapped fixture import failed", e);
+    await log(u, "error.import.read", String(e?.message ?? e).slice(0, 200)).catch(() => {});
+    code = "imp_read";
+  }
+  if (code) return back(lid, code);
+  const r = await saveFixtures(u, lid, items, ctx.createMissing);
+  if (r.code) return back(lid, r.code);
+  await log(u, "fixtures.import", `${r.added} added, ${r.updated} updated (Google Sheet)`);
+  return back(lid, `imp_fx_ok_${r.added}_${r.updated}`);
 }

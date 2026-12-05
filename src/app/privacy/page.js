@@ -7,7 +7,7 @@ export default function Privacy() {
     <div className="page"><div className="story">
       <h1>Privacy Policy</h1>
       <p className="mu">Last updated: 29 November 2026</p>
-      <p>Ooferr Sports (“we”, “us”) runs a sports fan website with live scores, news and a free members area called Ooferr Sports Plus. This page explains what information we collect, why, and the choices you have.</p>
+      <p>Ooferr Sports (“we”, “us”) runs a sports fan website with live scores, news and a free members area called Ooferr Sports+. This page explains what information we collect, why, and the choices you have.</p>
 
       <h2>What we collect</h2>
       <ul>
@@ -18,17 +18,17 @@ export default function Privacy() {
       </ul>
 
       <h2>Why we use it</h2>
-      <p>To sign you in, give you access to Plus content, show staff names on news they write, keep the site secure, and fix problems. We do not use your information for advertising, and we do not sell it.</p>
+      <p>To sign you in, give you access to Sports+ content, show staff names on news they write, keep the site secure, and fix problems. We do not use your information for advertising, and we do not sell it.</p>
 
       <h2>Cookies</h2>
-      <p>We use only the cookies needed to keep you signed in and to protect the sign-in process. We do not use advertising or analytics cookies. Videos on Plus are embedded from YouTube using its privacy-enhanced mode, but YouTube may still set its own cookies or collect data once you play a video. See Google’s privacy policy for details.</p>
+      <p>We use only the cookies needed to keep you signed in and to protect the sign-in process. We do not use advertising or analytics cookies. Videos on Sports+ are embedded from YouTube using its privacy-enhanced mode, but YouTube may still set its own cookies or collect data once you play a video. See Google’s privacy policy for details.</p>
 
       <h2>Who we share it with</h2>
       <ul>
         <li><b>Roblox</b>, which handles your sign-in.</li>
         <li><b>Vercel</b>, which hosts the website.</li>
         <li><b>Supabase</b>, which stores our database.</li>
-        <li><b>YouTube (Google)</b>, which delivers the videos on Plus.</li>
+        <li><b>YouTube (Google)</b>, which delivers the videos on Sports+.</li>
       </ul>
       <p>These providers process data on our behalf under their own terms and privacy policies. We may also disclose information if the law requires it.</p>
 

@@ -65,6 +65,13 @@ If the build fails, the first lines of the build log now say which folder is bei
 To delete a person's data on request, run this in the Supabase SQL Editor with their Roblox user ID:
 `delete from users where roblox_id = 123456789;`
 
+## Updating an existing site to the game hub version
+1. **First**, in the Supabase SQL Editor run `database/003_features.sql` (one run; safe to repeat). The new code reads the new columns, so the site errors if you deploy before this.
+2. Copy this folder's files over your repository, then commit and push.
+3. Open `/api/health`. `migration003` should say `installed`.
+
+What is new: game hub pages (`/game/...`) with Summary, Table, Stats and Last 5 games tabs; club colours and league logos; news images and a news showcase on the home page; a redesigned Fixtures & Results page; fixture import from files and Google Sheets; matchweeks; assigning Sports+ broadcasts to a game; Roblox avatars in the account menu; the Sports+ rename; animated menus; and league colours in the top menu.
+
 ## Staff roles
 Sign in as the Owner, open **Owner hub**, and add staff by their Roblox user ID and username:
 - **News**: post and delete news.

@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Ooferr Sports",
-  description: "Leagues, live scores, news and Plus broadcasts from Ooferr Sports.",
+  description: "Leagues, live scores, news and Sports+ broadcasts from Ooferr Sports.",
 };
 
 export default function RootLayout({ children }) {

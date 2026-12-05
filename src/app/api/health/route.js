@@ -27,6 +27,10 @@ export async function GET() {
       where table_schema = 'public' and table_name in ('users','leagues','teams','standings','fixtures','broadcasts','posts','site_settings','audit_log')`;
     const v = await sql`select count(*)::int as n from information_schema.views where table_schema = 'public' and table_name = 'league_table'`;
     const r = await sql`select count(*)::int as n from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'user_role' and e.enumlabel in ('news','broadcaster','head')`;
+    const m = await sql`select count(*)::int as n from information_schema.columns where table_schema = 'public' and (
+      (table_name = 'leagues' and column_name = 'logo_path') or (table_name = 'teams' and column_name = 'color') or (table_name = 'fixtures' and column_name = 'matchweek')
+      or (table_name = 'posts' and column_name = 'image_path') or (table_name = 'broadcasts' and column_name = 'fixture_id'))`;
+    out.migration003 = m[0].n === 5 ? "installed" : "MISSING: run database/003_features.sql in the Supabase SQL Editor";
     out.tablesFound = `${t[0].n} of 9`;
     out.leagueTableView = v[0].n ? "found" : "missing";
     out.newRolesInstalled = r[0].n === 3 ? "yes" : "no (run database/002_roles.sql step 1)";

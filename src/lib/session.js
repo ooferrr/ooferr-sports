@@ -10,7 +10,7 @@ export async function getUser() {
     const id = s?.user?.id;
     if (!id) return null;
     const rows = await sql`select roblox_id::text as id, username, display_name, role from users where roblox_id = ${id}::bigint`;
-    return rows[0] ?? null;
+    return rows[0] ? { ...rows[0], image: s.user?.image ?? null } : null;
   } catch {
     return null;
   }

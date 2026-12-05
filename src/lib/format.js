@@ -31,3 +31,10 @@ export function abbr(n) {
   const w = n.trim().split(/\s+/);
   return (w.length > 1 ? w.map((x) => x[0]).join("") : n.trim().slice(0, 3)).toUpperCase().slice(0, 4);
 }
+
+export const fmtFullDay = (d) => { const x = valid(d); return x ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(x) : "Date to be confirmed"; };
+export const fmtClock = (d) => { const x = valid(d); return x ? new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(x) : ""; };
+export const TZ_LABEL = (() => { try { return new Intl.DateTimeFormat("en-GB", { timeZone: TZ, timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? TZ; } catch { return TZ; } })();
+// Black or white text, whichever reads better on this colour.
+export const textOn = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return "#ffffff"; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150 ? "#0c1018" : "#ffffff"; };
+export const safeColor = (c, fallback = "#2020cf") => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : fallback);

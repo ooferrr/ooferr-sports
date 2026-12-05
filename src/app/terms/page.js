@@ -15,8 +15,8 @@ export default function Terms() {
       <h2>Your account</h2>
       <p>You sign in with your Roblox account. You are responsible for keeping that account secure and for what happens when you are signed in. Tell us if you think someone else has used your access.</p>
 
-      <h2>Ooferr Sports Plus</h2>
-      <p>Plus is free. We may add, change, move or remove Plus content, or change how Plus works, at any time and without notice. We do not promise that any broadcast, live stream or replay will be available, on time, or uninterrupted. Videos are hosted by YouTube and are also subject to YouTube’s terms.</p>
+      <h2>Ooferr Sports+</h2>
+      <p>Sports+ is free. We may add, change, move or remove Sports+ content, or change how Sports+ works, at any time and without notice. We do not promise that any broadcast, live stream or replay will be available, on time, or uninterrupted. Videos are hosted by YouTube and are also subject to YouTube’s terms.</p>
 
       <h2>Acceptable use</h2>
       <p>You agree not to:</p>
@@ -24,7 +24,7 @@ export default function Terms() {
         <li>try to break, overload, or get around the security of the site, or reach staff tools you have not been given access to;</li>
         <li>copy the site’s content in bulk, or use automated tools to collect it;</li>
         <li>use the site to harass others or to break the law;</li>
-        <li>share Plus links or streams in ways that break the rights of the people who own the content.</li>
+        <li>share Sports+ links or streams in ways that break the rights of the people who own the content.</li>
       </ul>
 
       <h2>Staff</h2>

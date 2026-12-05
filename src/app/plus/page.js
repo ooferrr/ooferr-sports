@@ -8,7 +8,7 @@ export default async function Plus() {
   return (
     <div className="page">
       <section className="dk pl">
-        <img src="/logo-plus-white.png" alt="Ooferr Sports Plus" />
+        <img src="/logo-plus-white.png" alt="Ooferr Sports+" />
         <p>Live shows, full replays and behind-the-scenes, free for every fan. {user ? `Signed in as ${user.display_name || user.username}.` : "Sign in with Roblox to watch."}</p>
         {!user && <form action={doSignIn}><button className="btn">Sign in with Roblox</button></form>}
       </section>

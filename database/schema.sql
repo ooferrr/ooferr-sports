@@ -64,6 +64,7 @@ create table leagues (
   season      text,
   color       text not null default '#2020cf' check (color ~ '^#[0-9a-fA-F]{6}$'),
   sort_order  int  not null default 0,
+  logo_path   text,
   created_at  timestamptz not null default now()
 );
 
@@ -73,6 +74,7 @@ create table teams (
   name        text not null,
   short_name  text check (char_length(short_name) <= 4),
   crest_path  text,                      -- e.g. 'crests/fc-tokyo.png' in file storage
+  color       text check (color ~ '^#[0-9a-fA-F]{6}$'),
   created_at  timestamptz not null default now(),
   unique (league_id, name)
 );
@@ -113,7 +115,8 @@ select
   rank() over (
     partition by t.league_id
     order by s.points desc, s.goal_diff desc, coalesce(s.goals_for, 0) desc
-  ) as position
+  ) as position,
+  t.color
 from teams t
 join standings s on s.team_id = t.id;
 
@@ -128,6 +131,7 @@ create table fixtures (
   home_score    smallint check (home_score >= 0),
   away_score    smallint check (away_score >= 0),
   status        fixture_status not null default 'scheduled',
+  matchweek     int check (matchweek > 0),
   created_at    timestamptz not null default now(),
   check (home_team_id <> away_team_id)
 );
@@ -145,6 +149,7 @@ create table broadcasts (
   is_live     boolean not null default false,
   plus_only   boolean not null default true,
   published   boolean not null default true,
+  fixture_id  uuid references fixtures(id) on delete set null,
   created_by  bigint references users(roblox_id) on delete set null,
   created_at  timestamptz not null default now()
 );
@@ -160,6 +165,7 @@ create table posts (
   author_id    bigint references users(roblox_id) on delete set null,
   status       post_status not null default 'pending',
   reviewed_by  bigint references users(roblox_id) on delete set null,
+  image_path   text,
   published_at timestamptz,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
